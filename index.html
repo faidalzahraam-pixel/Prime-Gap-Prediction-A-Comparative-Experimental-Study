@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>بحث: التنبؤ بالفجوات الأولية</title>
+    <style>
+        /* الثيم الداكن */
+        :root { 
+            --primary: #ecf0f1; 
+            --accent: #3498db; 
+            --bg: #121212; 
+            --surface: #1e1e1e; 
+            --border: #333333; 
+            --success: #2ecc71; 
+            --danger: #e74c3c;
+            --text-main: #e0e0e0;
+            --text-muted: #a0a0a0;
+        }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); color: var(--text-main); margin: 0; padding: 20px; line-height: 1.8; }
+        .container { max-width: 1000px; margin: auto; background: var(--surface); padding: 40px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
+        h1, h2, h3 { color: var(--primary); }
+        h1 { text-align: center; border-bottom: 2px solid var(--accent); padding-bottom: 10px; }
+        h2 { margin-top: 40px; border-bottom: 1px solid var(--border); padding-bottom: 5px; }
+        p { text-align: justify; }
+        
+        .math-box { background: #1a2634; border-right: 4px solid var(--accent); padding: 15px; margin: 20px 0; border-radius: 4px; font-family: 'Times New Roman', serif; color: #d1e8ff; }
+        .math-box p { margin: 5px 0; }
+        .math { font-style: italic; }
+        .ref { color: var(--accent); font-weight: bold; cursor: pointer; }
+        
+        .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; background: #2a2a2a; padding: 20px; border-radius: 8px; margin: 30px 0; }
+        .control-group { display: flex; flex-direction: column; gap: 5px; }
+        .control-group label { font-weight: bold; font-size: 14px; color: var(--primary); }
+        input, select { padding: 10px; font-size: 14px; border: 1px solid var(--border); border-radius: 6px; background: #333; color: white; }
+        button { padding: 10px 20px; font-size: 16px; background: var(--accent); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        button:hover { background: #2980b9; }
+        button:disabled { background: #555; cursor: not-allowed; }
+        #status { text-align: center; font-weight: bold; color: #f39c12; margin: 15px 0; }
+
+        .section { display: none; margin-top: 30px; border-top: 2px solid var(--border); padding-top: 20px; }
+        table { width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 14px; background: var(--surface); }
+        th, td { border: 1px solid var(--border); padding: 12px; text-align: center; }
+        th { background: #2a2a2a; color: var(--primary); font-weight: bold; }
+        
+        .chart-container { position: relative; width: 100%; margin: 20px auto; background: #1e1e1e; padding: 10px; border-radius: 8px; border: 1px solid var(--border); }
+        canvas { background: transparent; width: 100%; height: auto; display: block; }
+
+        .sim-box { background: #252525; border: 1px solid var(--border); padding: 20px; border-radius: 8px; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.2); }
+        .sim-data { display: flex; justify-content: space-around; margin: 20px 0; font-size: 18px; }
+        .sim-data div { background: #333; padding: 10px 20px; border-radius: 8px; }
+        .sim-predictions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 20px 0; }
+        .pred-card { border: 1px solid var(--border); padding: 10px; border-radius: 8px; background: #2d2d2d; }
+        .pred-card h4 { margin: 0 0 10px 0; color: var(--accent); }
+        .actual { font-size: 24px; font-weight: bold; color: var(--success); margin-top: 20px; }
+        .hidden-actual { color: #555; }
+
+        .interactive-chart-container { position: relative; }
+        .tooltip { position: absolute; background: rgba(0,0,0,0.9); color: white; padding: 8px; border-radius: 4px; font-size: 12px; pointer-events: none; display: none; z-index: 10; border: 1px solid var(--accent); }
+
+        .ref-list { font-size: 14px; color: var(--text-muted); }
+        .ref-list li { margin-bottom: 5px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>التنبؤ بالفجوات الأولية: دراسة تجريبية مقارنة</h1>
+        
+        <!-- 1. المقدمة -->
+        <h2>1. المقدمة وسؤال البحث</h2>
+        <p>تتوزع الأعداد الأولية وفق أنماط رياضية معروفة، لكن الفجوات بينها (الفرق بين عددين أوليين متتاليين) ليست ثابتة. في هذا البحث، نختبر إلى أي مدى تستطيع النماذج الاحتمالية الاستفادة من موقع العدد الأولي والفجوات السابقة لتقدير الفجوة التالية.</p>
+        <p><strong>سؤال البحث:</strong> هل تحسّن المعلومات التاريخية المتتابعة أو موقع العدد الأولي دقة تقدير الفجوة التالية، مقارنةً بنموذج يعتمد على التوزيع التجريبي للفجوات؟</p>
+
+        <!-- 2. الخلفية الرياضية -->
+        <h2>2. الخلفية الرياضية والدراسات السابقة</h2>
+        <p>تُعرّف الفجوة الأولية على أنها <span class="math">g<sub>n</sub> = p<sub>n+1</sub> - p<sub>n</sub></span>. تشير نظرية الأعداد الأولية إلى أن الكثافة التقريبية للأعداد الأولية حول القيم الكبيرة من <span class="math">p</span> تتناقص وفق <span class="math">1 / ln(p)</span>. وبناءً على هذا السلوك، يُستخدم <span class="math">ln(p)</span> بوصفه مقياساً تقريبياً لحجم الفجوات الأولية عند تلك القيم، وليس بوصفه قيمة دقيقة لكل فجوة <span class="ref">[1]</span>.</p>
+        <p>نموذج كرامر (Cramér) <span class="ref">[2]</span> يقدم تقريباً احتمالية لهذا التوزيع. في هذا البحث، نستخدم تكييفاً مبسطاً مستوحى من نموذج كرامر، مع مراعاة أن الفجوات بين الأعداد الأولية الأكبر من 2 هي أعداد زوجية دائماً. التوزيع الهندسي المستخدم هو:</p>
+        <div class="math-box">
+            <p><span class="math">P(G = 2j) = q(1 - q)<sup>j-1</sup></span> حيث <span class="math">q = 2 / ln(p)</span>.</p>
+            <p>هذا التوزيع يعطي متوسطاً <span class="math">E[G] = 2/q = ln(p)</span>. يهدف هذا التكييف إلى تمثيل الفجوات على فضاء الأعداد الزوجية، مع الحفاظ على المقياس التقريبي الذي يوفره نموذج كرامر، دون الادعاء بأنه يعيد إنتاج جميع خصائص توزيع الفجوات الأولية.</p>
+        </div>
+
+        <!-- 3. المنهجية -->
+        <h2>3. المنهجية وتصميم التجربة</h2>
+        <p>تم توليد الأعداد الأولية باستخدام خوارزمية الغربال (Sieve of Eratosthenes) <span class="ref">[3]</span> حتى الحد الأقصى <span class="math">p = 1,000,000</span>. <strong>ملاحظة:</strong> تم استبعاد الفجوة الأولى (بين 2 و 3، وقيمتها 1) من جميع البيانات لأنها الفجوة الفردية الوحيدة، والنموذج مصمم للفجوات الزوجية فقط. قمنا بتقسيم البيانات زمنياً إلى ثلاث مجموعات:</p>
+        <ul>
+            <li><strong>التدريب (70%):</strong> لبناء التوزيعات الاحتمالية. <span id="trainCount"></span></li>
+            <li><strong>التحقق (15%):</strong> لاختيار أفضل حجم ذاكرة لنموذج History. <span id="valCount"></span></li>
+            <li><strong>الاختبار (15%):</strong> للتقييم النهائي. <span id="testCount"></span></li>
+        </ul>
+        <p>تم تحديد فضاء الفجوات ليشمل جميع الأعداد الزوجية من 2 إلى 60، مع فئة أخيرة "أكبر من 60". <strong>سبب اختيار 60:</strong> هو اختيار عملي لتقليل عدد الفئات وتبسيط الحساب، وليس حداً رياضياً خاصاً بالأعداد الأولية.</p>
+        <p><strong>طريقة التقييم:</strong> تم استخدام تقييم متتابع بخطوة واحدة (Walk-forward evaluation)، حيث تُستخدم الفجوات السابقة المعروفة (بما فيها فجوات التحقق) لتوقع الفجوة التالية. النموذج لا يتنبأ بسلسلة مستقبلية كاملة دون معرفة الفجوات الوسيطة.</p>
+
+        <!-- 4. النماذج -->
+        <h2>4. النماذج</h2>
+        <ul>
+            <li><strong>Baseline:</strong> يعتمد على التوزيع التجريبي للفجوات في بيانات التدريب: <span class="math">P(G = g) = N<sub>g</sub> / N</span>.</li>
+            <li><strong>History:</strong> يستخدم الفجوات السابقة: <span class="math">P(G<sub>n+1</sub> = g | G<sub>n</sub> = h)</span>. تم اختبار أحجام ذاكرة 1، 2، 3.</li>
+            <li><strong>Location:</strong> يستخدم التوزيع الهندسي المستوحى من كرامر بناءً على موقع العدد الأولي <span class="math">p</span>.</li>
+        </ul>
+        <p><strong>ملاحظة رياضية:</strong> استُخدمت القيمة المتوقعة للتوزيع كأساس للتنبؤ العددي. بالنسبة إلى Baseline وHistory، يُستخرج المتوسط من التوزيع الاحتمالي، ثم يُقرّب إلى أقرب فجوة زوجية مسموحة. أما Location، فيعتمد التوقع العددي فيه على تقريب <span class="math">E[G] \approx \ln(p)</span> مباشرة، ثم يُقرّب إلى أقرب عدد زوجي. هذا الاختلاف في طريقة استخراج التوقع العددي بين النماذج يجب أن يؤخذ في الحسبان عند تفسير النتائج.</p>
+
+        <!-- 5. النتائج -->
+        <h2>5. النتائج</h2>
+        <p>بعد تشغيل التحليل (أدناه)، ستظهر النتائج في جدول تفاعلي. <strong>ملاحظة:</strong> تم توحيد طريقة استخراج التوقع العددي لجميع النماذج باستخدام القيمة المتوقعة (Mean) من التوزيع الاحتمالي. بالنسبة للفئة المفتوحة (>60)، يستخدم Baseline وHistory متوسط الفجوات الفعلية التي تجاوزت 60 في بيانات التدريب كتقريب، بينما يستخدم Location المتوسط النظري <span class="math">\ln(p)</span> مقرباً لأقرب عدد زوجي.</p>
+
+        <!-- 6. الاستكشاف -->
+        <h2>6. الاستكشاف التفاعلي</h2>
+        <p>يمكنك تشغيل التجربة أدناه، ثم استكشاف المحاكاة والرسم البياني التفاعلي.</p>
+
+        <div class="controls">
+            <div class="control-group">
+                <label>الحد الأقصى (p):</label>
+                <input type="number" id="limit" value="1000000" min="10000" max="1000000">
+            </div>
+            <div class="control-group" style="justify-content: flex-end;">
+                <button id="runBtn" onclick="runFullAnalysis()">تشغيل التحليل</button>
+            </div>
+        </div>
+
+        <div id="status"></div>
+
+        <div id="results" class="section">
+            <h2>نتائج التقييم (Test)</h2>
+            <table id="evaluation-table">
+                <thead><tr><th>النموذج</th><th>MAE</th><th>RMSE</th><th>Accuracy (عددي)</th><th>Accuracy (فئوي)</th><th>Log Loss</th></tr></thead>
+                <tbody id="eval-body"></tbody>
+            </table>
+        </div>
+
+        <div id="validation" class="section">
+            <h2>اختيار الذاكرة (Validation)</h2>
+            <table id="val-table">
+                <thead><tr><th>حجم الذاكرة</th><th>MAE</th></tr></thead>
+                <tbody id="val-body"></tbody>
+            </table>
+            <p style="text-align: center; font-weight: bold; color: var(--danger);">أفضل حجم ذاكرة: <span id="bestMemory"></span></p>
+        </div>
+
+        <div id="simulation" class="section">
+            <h2>المحاكاة التفاعلية</h2>
+            <div class="sim-box">
+                <div class="sim-data">
+                    <div>العدد الحالي (p<sub>n</sub>): <strong id="simPrime">-</strong></div>
+                    <div>الفجوة السابقة (g<sub>n</sub>): <strong id="simPrevGap">-</strong></div>
+                </div>
+                <div class="sim-predictions" id="simPredictions"></div>
+                <div class="actual hidden-actual" id="simActual">الحقيقة: <span id="simActualGap">-</span></div>
+                <div style="margin-top: 20px;">
+                    <button id="revealBtn" onclick="revealActual()">اكشف الحقيقة</button>
+                    <button id="nextBtn" onclick="nextSimStep()" disabled>التالي →</button>
+                </div>
+                <div style="margin-top: 15px; font-size: 14px; color: var(--text-muted);">
+                    تقدم المحاكاة: <span id="simProgress">0 / 0</span>
+                </div>
+            </div>
+        </div>
+
+        <div id="interactiveChartSection" class="section">
+            <h2>الرسم البياني التفاعلي (أول 100 فجوة اختبارية)</h2>
+            <p style="text-align: center; color: var(--text-muted);">اضغط على أي نقطة لعرض تفاصيل التوقع والخطأ لكل نموذج.</p>
+            <div class="interactive-chart-container" id="chartWrapper">
+                <canvas id="interactiveChart" width="900" height="400"></canvas>
+                <div id="tooltip" class="tooltip"></div>
+            </div>
+            <div style="margin-top: 10px; text-align: center;">
+                <label>عدد النقاط المعروضة:</label>
+                <select id="pointsCount" onchange="drawInteractiveChart()">
+                    <option value="100">100 نقطة</option>
+                    <option value="250">250 نقطة</option>
+                    <option value="500">500 نقطة</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- 7. المناقشة والقيود -->
+        <h2>7. المناقشة والقيود</h2>
+        <p>هذه التجربة لها حدود واضحة. أولاً، النطاق يقتصر على مليون. ثانياً، فضاء الفجوات يقتصر على 60، وقد يؤثر ذلك على دقة التقييم. ثالثاً، نموذج Location هو تكييف مبسط، وليس تطبيقاً كاملاً لنظرية كرامر. رابعاً، بالنسبة إلى Baseline وHistory، يُستخدم متوسط الفجوات الأكبر من 60 في بيانات التدريب كتقريب عددي للفئة المفتوحة. أما Location فيستخدم المتوسط النظري <span class="math">\ln(p)</span> مقرباً لأقرب عدد زوجي. ويظل تمثيل الفئة المفتوحة بفئة واحدة تبسيطاً قد يؤثر في دقة التقييم.</p>
+        <p><strong>نتيجة علمية:</strong> اختلاف ترتيب النموذجين باختلاف مقياس التقييم يعني أن مفهوم «أفضل نموذج» يعتمد على طبيعة المهمة؛ فالنموذج الأفضل في تقليل الخطأ العددي ليس بالضرورة الأفضل في تقدير الاحتمالات.</p>
+        <p><strong>ملخص النتائج:</strong> حقق History قيماً أفضل من Baseline في Log Loss وAccuracy الفئوي ضمن مجموعة الاختبار المستخدمة، لكنه لم يحسن MAE. أما نموذج Location فلم يتفوق بصورة متسقة عبر المقاييس. هذه النتيجة تشير إلى أن المعلومات التاريخية قد تحمل بعض القيمة التنبؤية، لكن أثرها ليس كافياً لتحسين جميع مقاييس التنبؤ.</p>
+        <p>الهدف من هذه التجربة ليس إثبات أن نموذجاً معيناً "أفضل"، بل التحقق من وجود معلومات تنبؤية في التاريخ المحلي أو الموقع، وقياس مقدارها.</p>
+
+        <!-- 8. المراجع -->
+        <h2>8. المراجع</h2>
+        <ol class="ref-list">
+            <li>Hardy, G. H., & Wright, E. M. (2008). <em>An Introduction to the Theory of Numbers</em> (6th ed.). Oxford University Press. (لشرح نظرية الأعداد الأولية)</li>
+            <li>Cramér, H. (1936). "On the order of magnitude of the difference between consecutive primes." <em>Acta Arithmetica</em>, 2, 23-46.</li>
+            <li>Pritchard, P. (1987). "Linear prime-number sieves: A family tree." <em>Science of Computer Programming</em>, 9(1), 17-35. (لشرح خوارزمية الغربال)</li>
+        </ol>
+
+    </div>
+
+    <script>
+        // المتغيرات العالمية
+        let data = { primes: [], gaps: [] };
+        let models = {};
+        let evaluationData = {};
+        let simIndex = 0;
+
+        function sieve(limit) {
+            let isPrime = new Uint8Array(limit + 1).fill(1);
+            isPrime[0] = isPrime[1] = 0;
+            for (let i = 2; i * i <= limit; i++) {
+                if (isPrime[i]) {
+                    for (let j = i * i; j <= limit; j += i) isPrime[j] = 0;
+                }
+            }
+            return isPrime;
+        }
+
+        const MAX_GAP = 60;
+        const SMOOTHING = 0.0001;
+
+        function createUniformSpace() {
+            let space = {};
+            for (let g = 2; g <= MAX_GAP; g += 2) space[g] = 0;
+            space['>60'] = 0;
+            return space;
+        }
+
+        function getLocationDist(p) {
+            let lambda = Math.log(p);
+            let q = 2 / lambda;
+            let dist = createUniformSpace();
+            let sum = 0;
+            for (let g = 2; g <= MAX_GAP; g += 2) {
+                let j = g / 2;
+                let prob = q * Math.pow(1 - q, j - 1);
+                dist[g] = prob;
+                sum += prob;
+            }
+            dist['>60'] = Math.max(0, 1 - sum);
+            return dist;
+        }
+
+        function predictMean(dist, openMean) {
+            let mean = 0;
+            for (let g in dist) {
+                if (g === '>60') {
+                    mean += openMean * dist[g];
+                } else {
+                    mean += Number(g) * dist[g];
+                }
+            }
+            return Math.max(2, Math.round(mean / 2) * 2);
+        }
+
+        function predictLocationMean(p) {
+            let expected = Math.log(p);
+            return Math.max(2, Math.round(expected / 2) * 2);
+        }
+
+        function argmaxCategory(dist) {
+            if (Object.keys(dist).length === 0) return '2';
+            return Object.keys(dist).reduce((a, b) => dist[a] > dist[b] ? a : b);
+        }
+
+        let openCategoryMean = 62;
+
+        function smoothDist(dist) {
+            let smoothed = createUniformSpace();
+            let sum = 0;
+            for (let g in dist) {
+                if (g === '>60') continue;
+                if (Number(g) > 60) smoothed['>60'] += dist[g];
+                else smoothed[g] += dist[g];
+            }
+            smoothed['>60'] += (dist['>60'] || 0);
+            for (let g in smoothed) {
+                smoothed[g] += SMOOTHING;
+                sum += smoothed[g];
+            }
+            for (let g in smoothed) smoothed[g] /= sum;
+            return smoothed;
+        }
+
+        function runFullAnalysis() {
+            const limit = parseInt(document.getElementById('limit').value);
+            const status = document.getElementById('status');
+            const runBtn = document.getElementById('runBtn');
+
+            if (isNaN(limit) || limit < 10000 || limit > 1000000) { 
+                status.innerText = "خطأ: الرجاء إدخال رقم بين 10,000 و 1,000,000."; return; 
+            }
+
+            status.innerText = "جاري الحساب...";
+            runBtn.disabled = true;
+            document.querySelectorAll('.section').forEach(el => el.style.display = 'none');
+
+            setTimeout(() => {
+                try {
+                    const isPrime = sieve(limit);
+                    data.primes = []; data.gaps = []; let lastPrime = -1;
+                    for (let i = 2; i <= limit; i++) {
+                        if (isPrime[i]) {
+                            data.primes.push(i);
+                            if (lastPrime !== -1) data.gaps.push(i - lastPrime);
+                            lastPrime = i;
+                        }
+                    }
+
+                    data.gaps = data.gaps.slice(1);
+                    data.primes = data.primes.slice(1);
+
+                    const trainEnd = Math.floor(data.gaps.length * 0.7);
+                    const valEnd = Math.floor(data.gaps.length * 0.85);
+                    
+                    const trainGaps = data.gaps.slice(0, trainEnd);
+                    const valGaps = data.gaps.slice(trainEnd, valEnd);
+                    const testGaps = data.gaps.slice(valEnd);
+                    const testPrimes = data.primes.slice(valEnd, data.primes.length - 1);
+
+                    document.getElementById('trainCount').innerText = `(${trainGaps.length} فجوة)`;
+                    document.getElementById('valCount').innerText = `(${valGaps.length} فجوة)`;
+                    document.getElementById('testCount').innerText = `(${testGaps.length} فجوة)`;
+
+                    let openGaps = trainGaps.filter(g => g > 60);
+                    openCategoryMean = openGaps.length > 0 ? openGaps.reduce((a,b)=>a+b,0)/openGaps.length : 62;
+                    openCategoryMean = Math.round(openCategoryMean / 2) * 2;
+
+                    let trainFreq = {};
+                    trainGaps.forEach(g => trainFreq[g] = (trainFreq[g] || 0) + 1);
+                    let baselineDist = smoothDist(trainFreq);
+
+                    let allTransitions = {};
+                    for (let mem = 1; mem <= 3; mem++) {
+                        allTransitions[mem] = {};
+                        for (let i = 0; i < trainGaps.length - mem; i++) {
+                            let key = trainGaps.slice(i, i + mem).join(',');
+                            let next = trainGaps[i + mem];
+                            if (!allTransitions[mem][key]) allTransitions[mem][key] = { counts: {}, total: 0 };
+                            allTransitions[mem][key].counts[next] = (allTransitions[mem][key].counts[next] || 0) + 1;
+                            allTransitions[mem][key].total++;
+                        }
+                        for (let key in allTransitions[mem]) {
+                            allTransitions[mem][key].probs = {};
+                            for (let next in allTransitions[mem][key].counts) {
+                                allTransitions[mem][key].probs[next] = allTransitions[mem][key].counts[next] / allTransitions[mem][key].total;
+                            }
+                        }
+                    }
+
+                    models = { baselineDist, allTransitions, getLocationDist, argmaxCategory, predictMean, predictLocationMean, smoothDist, openCategoryMean };
+
+                    let bestMemory = 1, bestValMae = Infinity;
+                    let valResults = [];
+                    
+                    for (let mem = 1; mem <= 3; mem++) {
+                        let errors = [];
+                        for (let i = 0; i < valGaps.length; i++) {
+                            let actual = valGaps[i];
+                            
+                            let histKey = "";
+                            if (i === 0) histKey = trainGaps.slice(-mem).join(',');
+                            else if (i < mem) {
+                                let combined = [...trainGaps.slice(-mem), ...valGaps.slice(0, i)];
+                                histKey = combined.slice(-mem).join(',');
+                            } else {
+                                histKey = valGaps.slice(i - mem, i).join(',');
+                            }
+
+                            let distHist = allTransitions[mem][histKey] ? smoothDist(allTransitions[mem][histKey].probs) : baselineDist;
+                            let predHist = predictMean(distHist, openCategoryMean);
+                            errors.push(Math.abs(actual - predHist));
+                        }
+                        let mae = errors.reduce((a,b)=>a+b,0) / errors.length;
+                        valResults.push({ mem, mae });
+                        if (mae < bestValMae) { bestValMae = mae; bestMemory = mem; }
+                    }
+
+                    document.getElementById('val-body').innerHTML = valResults.map(r => `<tr><td>${r.mem}</td><td>${r.mae.toFixed(4)}</td></tr>`).join('');
+                    document.getElementById('bestMemory').innerText = bestMemory;
+                    document.getElementById('validation').style.display = 'block';
+
+                    let metrics = {
+                        baseline: { mae: [], rmse: [], correctNum: 0, correctCat: 0, logloss: 0 },
+                        history: { mae: [], rmse: [], correctNum: 0, correctCat: 0, logloss: 0 },
+                        location: { mae: [], rmse: [], correctNum: 0, correctCat: 0, logloss: 0 }
+                    };
+                    let predictions = { baseline: [], history: [], location: [] };
+                    
+                    let memorySize = bestMemory; 
+
+                    for (let i = 0; i < testGaps.length; i++) {
+                        let actual = testGaps[i];
+                        let p = testPrimes[i];
+                        
+                        let histKey = "";
+                        if (i === 0) {
+                            histKey = [...trainGaps, ...valGaps].slice(-memorySize).join(',');
+                        } else if (i < memorySize) {
+                            let combined = [...trainGaps, ...valGaps, ...testGaps.slice(0, i)];
+                            histKey = combined.slice(-memorySize).join(',');
+                        } else {
+                            histKey = testGaps.slice(i - memorySize, i).join(',');
+                        }
+
+                        let distBase = baselineDist;
+                        let distHist = allTransitions[memorySize][histKey] ? smoothDist(allTransitions[memorySize][histKey].probs) : baselineDist;
+                        let distLoc = smoothDist(getLocationDist(p));
+
+                        let predsNum = {
+                            baseline: predictMean(distBase, openCategoryMean),
+                            history: predictMean(distHist, openCategoryMean),
+                            location: predictLocationMean(p)
+                        };
+
+                        let predsCat = {
+                            baseline: argmaxCategory(distBase),
+                            history: argmaxCategory(distHist),
+                            location: argmaxCategory(distLoc)
+                        };
+
+                        predictions.baseline.push(predsNum.baseline);
+                        predictions.history.push(predsNum.history);
+                        predictions.location.push(predsNum.location);
+
+                        for (let m in metrics) {
+                            let predNum = predsNum[m];
+                            let predCat = predsCat[m];
+                            let dist = m === 'baseline' ? distBase : (m === 'history' ? distHist : distLoc);
+                            
+                            metrics[m].mae.push(Math.abs(actual - predNum));
+                            metrics[m].rmse.push(Math.pow(actual - predNum, 2));
+                            
+                            if (actual === predNum) metrics[m].correctNum++;
+                            
+                            let actualCat = actual > 60 ? '>60' : String(actual);
+                            if (actualCat === predCat) metrics[m].correctCat++;
+                            
+                            let prob = dist[actual] || (dist['>60'] || 0.0001);
+                            metrics[m].logloss += -Math.log(prob);
+                        }
+                    }
+
+                    function finalize(m) {
+                        return {
+                            mae: m.mae.reduce((a,b)=>a+b,0) / m.mae.length,
+                            rmse: Math.sqrt(m.rmse.reduce((a,b)=>a+b,0) / m.rmse.length),
+                            accNum: (m.correctNum / m.mae.length * 100).toFixed(2),
+                            accCat: (m.correctCat / m.mae.length * 100).toFixed(2),
+                            logloss: m.logloss / m.mae.length
+                        };
+                    }
+
+                    let final = {
+                        baseline: finalize(metrics.baseline),
+                        history: finalize(metrics.history),
+                        location: finalize(metrics.location)
+                    };
+
+                    evaluationData = { 
+                        trainEnd, testGaps, testPrimes, allTransitions, baselineDist, predictions, final, bestMemory 
+                    };
+
+                    const evalBody = document.getElementById('eval-body');
+                    evalBody.innerHTML = `
+                        <tr><td>Baseline</td><td>${final.baseline.mae.toFixed(3)}</td><td>${final.baseline.rmse.toFixed(3)}</td><td>${final.baseline.accNum}%</td><td>${final.baseline.accCat}%</td><td>${final.baseline.logloss.toFixed(3)}</td></tr>
+                        <tr><td>History (memory=${bestMemory})</td><td>${final.history.mae.toFixed(3)}</td><td>${final.history.rmse.toFixed(3)}</td><td>${final.history.accNum}%</td><td>${final.history.accCat}%</td><td>${final.history.logloss.toFixed(3)}</td></tr>
+                        <tr><td>Location</td><td>${final.location.mae.toFixed(3)}</td><td>${final.location.rmse.toFixed(3)}</td><td>${final.location.accNum}%</td><td>${final.location.accCat}%</td><td>${final.location.logloss.toFixed(3)}</td></tr>
+                    `;
+                    document.getElementById('results').style.display = 'block';
+
+                    simIndex = 0;
+                    updateSimulationView();
+                    document.getElementById('simulation').style.display = 'block';
+
+                    drawInteractiveChart();
+                    document.getElementById('interactiveChartSection').style.display = 'block';
+
+                    status.innerText = "تم التحليل بنجاح!";
+                    runBtn.disabled = false;
+
+                } catch (e) {
+                    status.innerText = "حدث خطأ: " + e.message;
+                    console.error(e);
+                    runBtn.disabled = false;
+                }
+            }, 50);
+        }
+
+        function updateSimulationView() {
+            if (!evaluationData.testGaps) return;
+            if (simIndex >= evaluationData.testGaps.length) {
+                document.getElementById('simProgress').innerText = "انتهت المحاكاة";
+                document.getElementById('nextBtn').disabled = true;
+                return;
+            }
+
+            const p = evaluationData.testPrimes[simIndex];
+            const trainEnd = evaluationData.trainEnd;
+            const valEnd = Math.floor(data.gaps.length * 0.85);
+            const memorySize = evaluationData.bestMemory;
+
+            let key = "";
+            if (simIndex === 0) {
+                key = [...data.gaps.slice(0, trainEnd), ...data.gaps.slice(trainEnd, valEnd)].slice(-memorySize).join(',');
+            } else if (simIndex < memorySize) {
+                let combined = [...data.gaps.slice(0, trainEnd), ...data.gaps.slice(trainEnd, valEnd), ...evaluationData.testGaps.slice(0, simIndex)];
+                key = combined.slice(-memorySize).join(',');
+            } else {
+                key = evaluationData.testGaps.slice(simIndex - memorySize, simIndex).join(',');
+            }
+
+            let distBase = evaluationData.baselineDist;
+            let distHist = evaluationData.allTransitions[memorySize][key] 
+                            ? models.smoothDist(evaluationData.allTransitions[memorySize][key].probs) 
+                            : distBase;
+            let distLoc = models.smoothDist(models.getLocationDist(p));
+
+            let predBase = models.predictMean(distBase, models.openCategoryMean);
+            let predHist = models.predictMean(distHist, models.openCategoryMean);
+            let predLoc = models.predictLocationMean(p);
+
+            document.getElementById('simPrime').innerText = p;
+            document.getElementById('simPrevGap').innerText = simIndex === 0 ? data.gaps[valEnd - 1] : evaluationData.testGaps[simIndex - 1];
+
+            let predHtml = `
+                <div class="pred-card"><h4>Baseline</h4><div>يتوقع: <strong>${predBase}</strong></div></div>
+                <div class="pred-card"><h4>History (${memorySize})</h4><div>يتوقع: <strong>${predHist}</strong></div></div>
+                <div class="pred-card"><h4>Location</h4><div>يتوقع: <strong>${predLoc}</strong></div></div>
+            `;
+            document.getElementById('simPredictions').innerHTML = predHtml;
+
+            document.getElementById('simActual').classList.add('hidden-actual');
+            document.getElementById('simActualGap').innerText = "؟";
+            document.getElementById('revealBtn').disabled = false;
+            document.getElementById('nextBtn').disabled = true;
+
+            document.getElementById('simProgress').innerText = `${simIndex + 1} / ${evaluationData.testGaps.length}`;
+        }
+
+        function revealActual() {
+            if (!evaluationData.testGaps) return;
+            const actual = evaluationData.testGaps[simIndex];
+            document.getElementById('simActualGap').innerText = actual;
+            document.getElementById('simActual').classList.remove('hidden-actual');
+            document.getElementById('revealBtn').disabled = true;
+            document.getElementById('nextBtn').disabled = false;
+        }
+
+        function nextSimStep() {
+            simIndex++;
+            updateSimulationView();
+        }
+
+        function drawInteractiveChart() {
+            if (!evaluationData.testGaps) return;
+            const count = parseInt(document.getElementById('pointsCount').value);
+            const canvas = document.getElementById('interactiveChart');
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width, h = canvas.height;
+            const padding = { top: 20, right: 20, bottom: 40, left: 50 };
+            ctx.clearRect(0, 0, w, h);
+
+            const actual = evaluationData.testGaps.slice(0, count);
+            const preds = {
+                baseline: evaluationData.predictions.baseline.slice(0, count),
+                history: evaluationData.predictions.history.slice(0, count),
+                location: evaluationData.predictions.location.slice(0, count)
+            };
+
+            const maxVal = Math.max(...actual, ...preds.baseline, ...preds.history, ...preds.location) * 1.1;
+            const scaleX = (i) => padding.left + (i / (count - 1 || 1)) * (w - padding.left - padding.right);
+            const scaleY = (val) => h - padding.bottom - (val / maxVal) * (h - padding.top - padding.bottom);
+
+            ctx.beginPath(); ctx.moveTo(padding.left, padding.top); ctx.lineTo(padding.left, h - padding.bottom); ctx.lineTo(w - padding.right, h - padding.bottom); ctx.strokeStyle = '#555'; ctx.lineWidth = 1.5; ctx.stroke();
+
+            const drawLine = (data, color, lineWidth = 2) => {
+                ctx.beginPath();
+                data.forEach((val, i) => {
+                    let x = scaleX(i), y = scaleY(val);
+                    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                });
+                ctx.strokeStyle = color; ctx.lineWidth = lineWidth; ctx.stroke();
+            };
+
+            drawLine(actual, '#ecf0f1', 2);
+            drawLine(preds.baseline, '#3498db', 1.5);
+            drawLine(preds.history, '#e74c3c', 1.5);
+            drawLine(preds.location, '#2ecc71', 1.5);
+
+            ctx.fillStyle = '#aaa'; ctx.font = '12px sans-serif'; ctx.textAlign = 'left';
+            ctx.fillText('■ الحقيقة', 10, 20);
+            ctx.fillStyle = '#3498db'; ctx.fillText('■ Baseline', 10, 35);
+            ctx.fillStyle = '#e74c3c'; ctx.fillText('■ History', 10, 50);
+            ctx.fillStyle = '#2ecc71'; ctx.fillText('■ Location', 10, 65);
+
+            canvas.onclick = function(e) {
+                const rect = canvas.getBoundingClientRect();
+                const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+                const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+                
+                let minDist = Infinity, closestIdx = -1;
+                for (let i = 0; i < count; i++) {
+                    let cx = scaleX(i);
+                    let dist = Math.abs(x - cx);
+                    if (dist < minDist) { minDist = dist; closestIdx = i; }
+                }
+                if (closestIdx !== -1 && minDist < 30) {
+                    showTooltip(closestIdx, e.clientX, e.clientY, rect);
+                }
+            };
+        }
+
+        function showTooltip(index, clientX, clientY, rect) {
+            const tooltip = document.getElementById('tooltip');
+            const actual = evaluationData.testGaps[index];
+            const p = evaluationData.testPrimes[index];
+            const preds = evaluationData.predictions;
+            
+            let info = `
+                <strong>ترتيب:</strong> ${index + 1}<br>
+                <strong>p<sub>n</sub>:</strong> ${p}<br>
+                <strong>الحقيقة:</strong> ${actual}<br>
+                <strong>Baseline:</strong> ${preds.baseline[index]} (خطأ: ${Math.abs(actual - preds.baseline[index])})<br>
+                <strong>History:</strong> ${preds.history[index]} (خطأ: ${Math.abs(actual - preds.history[index])})<br>
+                <strong>Location:</strong> ${preds.location[index]} (خطأ: ${Math.abs(actual - preds.location[index])})
+            `;
+            
+            tooltip.innerHTML = info;
+            tooltip.style.display = 'block';
+            const wrapperRect = document.getElementById('chartWrapper').getBoundingClientRect();
+            tooltip.style.left = (clientX - wrapperRect.left + 10) + 'px';
+            tooltip.style.top = (clientY - wrapperRect.top + 10) + 'px';
+            
+            setTimeout(() => { tooltip.style.display = 'none'; }, 5000);
+        }
+    </script>
+</body>
+</html>
